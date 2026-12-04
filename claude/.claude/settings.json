@@ -30,6 +30,10 @@
       }
     ]
   },
+  "statusLine": {
+    "type": "command",
+    "command": "sh ~/.claude/statusline.sh"
+  },
   "enabledPlugins": {
     "typescript-lsp@claude-plugins-official": false,
     "superpowers@claude-plugins-official": false,
@@ -59,14 +63,10 @@
       "effortLevel": "high"
     }
   },
+  "advisorModel": "fable",
   "autoUpdatesChannel": "latest",
   "theme": "dark-daltonized",
   "autoCompactEnabled": false,
   "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true,
-  "advisorModel": "fable",
-  "statusLine": {
-    "type": "command",
-    "command": "sh ~/.claude/statusline.sh"
-  }
+  "skipAutoPermissionPrompt": true
 }
