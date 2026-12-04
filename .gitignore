@@ -5,3 +5,6 @@
 
 # Machine-local overrides (keep out of version control)
 *.local
+
+# Node.js dependencies
+node_modules/
