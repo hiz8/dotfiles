@@ -17,10 +17,11 @@ input=$(cat)
 # ステータスラインは頻繁に更新されるので、jq の起動回数を抑える。
 # 文字列と数値だけを通し、値がない・null・真偽値・配列などのときは空文字にする。
 # 途中の階層の型が違っても f? でその項目だけを空にする。JSON が壊れていれば全項目が空になる。
-model="" cwd="" ctx="" five="" five_reset="" week=""
+model="" effort="" cwd="" ctx="" five="" five_reset="" week=""
 eval "$(printf '%s' "$input" | jq -r '
 	def v(f): ([f? | strings, numbers | tostring] | first) // "";
 	@sh "model=\(v(.model.display_name))",
+	@sh "effort=\(v(.effort.level))",
 	@sh "cwd=\(v(.workspace.current_dir))",
 	@sh "ctx=\(v(.context_window.used_percentage))",
 	@sh "five=\(v(.rate_limits.five_hour.used_percentage))",
@@ -132,7 +133,14 @@ fi
 
 # 作業の情報（色: モデル名=シアン、フォルダ名=青（太字）、ブランチ名=黄）
 info=""
-[ -n "$model" ] && info="${info:+$info }$(printf '\033[36m[%s]\033[00m' "$model")"
+if [ -n "$model" ]; then
+	if [ -n "$effort" ]; then
+		item=$(printf '\033[36m%s (%s)\033[00m' "$model" "$effort")
+	else
+		item=$(printf '\033[36m%s\033[00m' "$model")
+	fi
+	info="$item"
+fi
 [ -n "$dir" ] && info="${info:+$info }$(printf '📂 \033[01;34m%s\033[00m' "$dir")"
 [ -n "$branch" ] && info="${info:+$info }$(printf '🌿 \033[33m%s\033[00m' "$branch")"
 
