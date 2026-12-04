@@ -3,8 +3,12 @@
 # Claude Code の statusLine 用スクリプト。
 # 標準入力で受け取るセッション情報（JSON）から、次の形式で 1 行出力する:
 #
-#   [{モデル名}] 📂 {リポジトリ名}[@{worktree 名}][/{パス}] 🌿 {ブランチ名} | ctx: {n}% 現在: {n}% ({リセット時刻}) 今週: {n}%
+#   {モデル名} ({effort}) 📂 {リポジトリ名}[@{worktree 名}][/{パス}] 🌿 {ブランチ名} | ctx: {n}% 現在: {n}% ({リセット時刻}) 今週: {n}%
 #
+# - 一行の表示幅が横幅（環境変数 COLUMNS）- 4 を超えると Claude Code に末尾を切り詰められる
+#   ため、そのときは「|」の位置で二行に分ける（1 行目: モデル名〜ブランチ名、2 行目: 利用量）。
+#   COLUMNS がない・数字でない、または wc -L で表示幅を測れないときは一行で出力する。
+# - effort は effort.level の値をそのまま表示する。effort がなければ「 ({effort})」ごと省く。
 # - 📂 は git 管理下ならリポジトリ名からのパス、管理外なら今いるフォルダ名（folder_label 参照）。
 # - 「現在」は 5 時間枠、「今週」は週次枠の利用制限の使用率。
 #   rate_limits は claude.ai の Pro / Max / Ultra でのみ、最初の応答後に渡される。
@@ -17,10 +21,11 @@ input=$(cat)
 # ステータスラインは頻繁に更新されるので、jq の起動回数を抑える。
 # 文字列と数値だけを通し、値がない・null・真偽値・配列などのときは空文字にする。
 # 途中の階層の型が違っても f? でその項目だけを空にする。JSON が壊れていれば全項目が空になる。
-model="" cwd="" ctx="" five="" five_reset="" week=""
+model="" effort="" cwd="" ctx="" five="" five_reset="" week=""
 eval "$(printf '%s' "$input" | jq -r '
 	def v(f): ([f? | strings, numbers | tostring] | first) // "";
 	@sh "model=\(v(.model.display_name))",
+	@sh "effort=\(v(.effort.level))",
 	@sh "cwd=\(v(.workspace.current_dir))",
 	@sh "ctx=\(v(.context_window.used_percentage))",
 	@sh "five=\(v(.rate_limits.five_hour.used_percentage))",
@@ -132,7 +137,14 @@ fi
 
 # 作業の情報（色: モデル名=シアン、フォルダ名=青（太字）、ブランチ名=黄）
 info=""
-[ -n "$model" ] && info="${info:+$info }$(printf '\033[36m[%s]\033[00m' "$model")"
+if [ -n "$model" ]; then
+	if [ -n "$effort" ]; then
+		item=$(printf '\033[36m%s (%s)\033[00m' "$model" "$effort")
+	else
+		item=$(printf '\033[36m%s\033[00m' "$model")
+	fi
+	info="$item"
+fi
 [ -n "$dir" ] && info="${info:+$info }$(printf '📂 \033[01;34m%s\033[00m' "$dir")"
 [ -n "$branch" ] && info="${info:+$info }$(printf '🌿 \033[33m%s\033[00m' "$branch")"
 
@@ -149,9 +161,36 @@ if [ -n "$five" ]; then
 fi
 [ -n "$week" ] && usage="${usage:+$usage }今週: $(colored_pct "$week")"
 
+# 一行版の表示幅（色付けのコードを除き、全角文字や絵文字は 2 桁）を出力する。
+# wc -L が使えない環境（BSD / macOS など）や結果が数字でないときは何も出力しない。
+display_width() {
+	esc=$(printf '\033')
+	w=$(printf '%s' "$1" | sed "s/${esc}\[[0-9;]*m//g" | wc -L 2>/dev/null) || return
+	w=$(printf '%s' "$w" | tr -d ' ')
+	case "$w" in
+	'' | *[!0-9]*) ;;
+	*) printf '%s' "$w" ;;
+	esac
+}
+
 # 片方が空なら区切りを出さずに連結する
-if [ -n "$info" ] && [ -n "$usage" ]; then
-	printf '%s | %s' "$info" "$usage"
-else
+if [ -z "$info" ] || [ -z "$usage" ]; then
 	printf '%s' "$info$usage"
+	exit
+fi
+
+line=$(printf '%s | %s' "$info" "$usage")
+# COLUMNS が使えないときや、幅を測れないときは一行で出力する
+case "$COLUMNS" in
+'' | *[!0-9]*)
+	printf '%s' "$line"
+	exit
+	;;
+esac
+width=$(display_width "$line")
+# 横幅より 4 桁以上短くないと、Claude Code に末尾を「…」で切り詰められる
+if [ -z "$width" ] || [ "$width" -le $((COLUMNS - 4)) ]; then
+	printf '%s' "$line"
+else
+	printf '%s\n%s' "$info" "$usage"
 fi
