@@ -124,3 +124,17 @@ dotfiles の `origin/master` から `install.sh` に `-n`（stow の `--no --ver
   以外は同じ（`diff --strip-trailing-cr` で差分なし）。削除なし。合格。
 - 同じ内容でも「#1332 を更新」として承認を求める形になっていたので、同じなら結果を
   「変更なし」にして公開せずに終える（未 push のコミットがあれば push だけ尋ねる）と追記。
+
+## 公開手順の確認
+
+- hiz8/dotfiles #19 をこのスキルで作成した。push、`gh pr create --body-file`、
+  `event: COMMENT` のレビュー（本文「変更の理由を該当箇所にコメントしました。」）での
+  インラインコメント 1 件の投稿が、いずれも成功した。
+- u-motion-front #1332 でも同じ形で投稿したところ、レビュー全体のコメントが中身のない
+  1 文で冗長だと分かった。
+- 検証用の下書き PR（hiz8/dotfiles #20、確認後に閉じた）で次を確かめた。
+  - `event` と `body` なしでレビューを作ると PENDING になり、`…/events` に
+    `event=COMMENT` だけを送ると、本文が空のまま COMMENTED として提出できる。複数行の
+    コメント（`start_line` と `line`）もそのレビューに付く。
+  - 差分の外の行を指定すると作成の時点で 422（`Line could not be resolved`）になり、
+    保留中のレビューは残らない。

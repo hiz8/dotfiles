@@ -30,14 +30,27 @@ gh pr edit <n> --title "$(cat <dir>/title.txt)" --body-file <dir>/body.md
 ## 3. インラインコメントを投稿する
 
 `<dir>/review.json` があるときだけ実行します。PR の番号は手順 2 の出力の URL から取ります。
+レビュー全体のコメントを付けずに、コメントを 1 つのレビューにまとめるため、保留中の
+レビューを作ってから、本文なしで提出します。
 
 ```bash
-gh api repos/{owner}/{repo}/pulls/<n>/reviews --method POST --input <dir>/review.json
+# 保留中のレビューを作る（event を送らないと PENDING になる）
+review_id=$(gh api repos/{owner}/{repo}/pulls/<n>/reviews --method POST \
+  --input <dir>/review.json -q .id)
+# 本文なしで提出する
+gh api repos/{owner}/{repo}/pulls/<n>/reviews/$review_id/events --method POST \
+  -f event=COMMENT
 ```
 
-`{owner}` と `{repo}` は `gh` がカレントのリポジトリから埋めます。失敗したら（行が差分の
-外にあるなど）、PR は作成済みであることと、エラーの内容、投稿できなかったコメントの
-ファイルと行を報告します。PR を作り直してはいけません。
+`{owner}` と `{repo}` は `gh` がカレントのリポジトリから埋めます。PR を作り直しては
+いけません。失敗したときは次のようにします。
+
+- 作成で失敗した（行が差分の外にある、すでに自分の保留中のレビューがある、など）:
+  保留中のレビューは作られていません。PR は作成済みであることと、エラーの内容、投稿
+  できなかったコメントのファイルと行を報告します。
+- 提出で失敗した: 作った保留中のレビューを
+  `gh api repos/{owner}/{repo}/pulls/<n>/reviews/$review_id --method DELETE` で削除してから、
+  同じように報告します。
 
 ## 4. 報告する
 
