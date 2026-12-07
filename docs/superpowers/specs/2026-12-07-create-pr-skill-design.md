@@ -55,6 +55,8 @@
   「〜してはいけません」。description は「〜ときに使います」の形で、いつ使うかだけを書く。
 - GitHub のレビュー作成 API（`POST /repos/{owner}/{repo}/pulls/{n}/reviews`）は、
   `event` が `COMMENT` のとき `body` が必須。`commit_id` を省くと PR の最新コミットになる。
+  `event` を省くと保留中（PENDING）のレビューになり、提出 API（`…/reviews/{id}/events`）では
+  `body` は必須ではない（2026-12-07 に hiz8/dotfiles #20 で、本文なしで提出できることを確認）。
 
 ## アプローチ
 
@@ -184,8 +186,6 @@ claude/.claude/skills/create-pr/
 - `review.json` の形:
   ```json
   {
-    "event": "COMMENT",
-    "body": "変更の理由を該当箇所にコメントしました。",
     "comments": [
       { "path": "src/...", "start_line": 112, "line": 113, "side": "RIGHT",
         "start_side": "RIGHT", "body": "..." }
@@ -234,7 +234,11 @@ claude/.claude/skills/create-pr/
 - 既存の PR を更新するときは、今の本文を土台にし、人が書いた記述（確認内容を含む）は残す。
   削った記述はプレビューの「削除」に出す（S5 で、テスト件数などの確認内容が要記入に
   置き換わって消えると分かったため）。
-- `review.json` があれば `gh api repos/{owner}/{repo}/pulls/<n>/reviews --input review.json`。
+- `review.json` があれば、`gh api repos/{owner}/{repo}/pulls/<n>/reviews --input review.json`
+  で保留中のレビューを作り、`…/reviews/<id>/events` に `event=COMMENT` だけを送って提出する。
+  レビュー全体のコメントは付けない（レビュアーが結論を書く場所で、作成者の補足には
+  書くことがなく、#1332 では中身のない 1 文になっていたため）。提出に失敗したら保留中の
+  レビューを削除する。
   失敗したら（行が差分の外など）、PR は作成済みであることと失敗したコメントを報告する。
 - 最後に PR の URL と、投稿したインラインコメントの件数を報告する。
 
