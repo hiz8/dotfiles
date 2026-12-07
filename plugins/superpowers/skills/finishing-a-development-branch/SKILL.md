@@ -118,6 +118,7 @@ git push -u origin <feature-branch>
 その後、フォージのツールを使って <base-branch> 宛ての pull/merge request を作成します —
 CLI があればその CLI を、なければ push 時に多くのフォージが表示する作成用 URL を使い、
 リポジトリに PR テンプレートや規約があればそれに従い、URL を人間のパートナーに報告します。
+create-pr スキルが使えるなら、push と PR の作成はそのスキルで行います（<base-branch> をベースブランチとして渡します）。
 
 worktree は残してください — 人間のパートナーは PR のフィードバックへの対応をそこで繰り返し行います。
 
