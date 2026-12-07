@@ -1,6 +1,6 @@
 # create-pr スキル Implementation Plan
 
-> **エージェント実行者へ:** 必須サブスキル: この計画書をタスクごとに実装するには、superpowers:subagent-driven-development（推奨）または superpowers:executing-plans を使ってください。ステップの追跡にはチェックボックス（`- [ ]`）構文を使います。
+> **エージェント実行者へ:** 必須サブスキル: この計画書をタスクごとに実装するには、superpowers:subagent-driven-development（推奨）または superpowers:executing-plans を使ってください。ステップの追跡にはチェックボックス（`- [x]`）構文を使います。
 
 **Goal:** u-motion-front の `create-pr` コマンドを汎用化・改良した `create-pr` スキルを `claude/.claude/skills/create-pr/` に作る。
 
@@ -37,25 +37,25 @@
 
 **Files:** Create: `claude/.claude/skills/create-pr/SKILL.md`、`references/*.md`（3 つ）
 
-- [ ] 設計書の「流れ」「引数」「拡張」「共通ルール」「インラインコメントの基準」「プレビュー」「公開」「危険信号」を各ファイルに書く
-- [ ] RED の失敗 1〜4 に対処していることを確かめる
+- [x] 設計書の「流れ」「引数」「拡張」「共通ルール」「インラインコメントの基準」「プレビュー」「公開」「危険信号」を各ファイルに書く
+- [x] RED の失敗 1〜4 に対処していることを確かめる
 
 ### Task 3: u-motion-front の拡張を作る
 
 **Files:** Create: `~/work/u-motion/u-motion-front/.claude/docs/create-pr/pr-guide.md`（git 管理外）
 
-- [ ] 現行コマンドのタイトル形式、種別判定、3 種類のテンプレートを移す。種別の食い違いはコミット内容を優先する、と書く（RED の失敗 5）
-- [ ] `git config --local create-pr-skill.extensionDir .claude/docs/create-pr` を設定する
+- [x] 現行コマンドのタイトル形式、種別判定、3 種類のテンプレートを移す。種別の食い違いはプレフィックスを優先し、不具合の事象と原因は「背景」に書く、と書く（RED の失敗 5。実際の #1332 も新機能のテンプレート）
+- [x] `git config --local create-pr-skill.extensionDir .claude/docs/create-pr` を設定する
 
 ### Task 4: GREEN のテストを実行する
 
-- [ ] S1（ベース指定あり）、S2（ベース未指定）、S3（dotfiles のこのブランチ、拡張なし）を fresh subagent でプレビューまで実行する
-- [ ] 結果をテスト記録に書き、失敗があればスキルを直して再実行する（REFACTOR）
+- [x] S1（ベース指定あり）、S2（ベース未指定）、S3（dotfiles のこのブランチ、拡張なし）、S4（コードの小さな変更、インラインコメント 0 件が正解）、S5（既存の PR の更新）を fresh subagent でプレビューまで実行する
+- [x] 結果をテスト記録に書き、失敗があればスキルを直して再実行する（REFACTOR）
 
 ### Task 5: 連携と有効化
 
 **Files:** Modify: `plugins/superpowers/skills/finishing-a-development-branch/SKILL.md`、`plugins/superpowers/UPSTREAM.md`
 
-- [ ] 選択肢 2 に「create-pr スキルがあれば使う」を 1 文足し、UPSTREAM.md に差異として記録する
-- [ ] 古いクローン `~/work/dotfiles/claude/.claude/skills/create-pr` に実体へのシンボリックリンクを作る
-- [ ] コミットする
+- [x] 選択肢 2 に「create-pr スキルがあれば使う」を 1 文足し、UPSTREAM.md に差異として記録する
+- [x] 古いクローン `~/work/dotfiles/claude/.claude/skills/create-pr` に実体へのシンボリックリンクを作る
+- [x] コミットする

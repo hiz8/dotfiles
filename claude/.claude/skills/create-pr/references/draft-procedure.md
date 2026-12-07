@@ -33,11 +33,15 @@ git config --get create-pr-skill.extensionDir
 
 ## 2. ベースブランチを決める
 
-次の順で決め、決め方（指定、拡張の既定、リポジトリの既定）を記録します。
+次の順で決め、決め方（指定、既存の PR、拡張の既定、リポジトリの既定）を記録します。
+
+まず `gh pr view --json number,url,baseRefName,state` で既存の PR を調べます（この結果は
+後の手順でも使います）。
 
 1. 呼び出し元から渡されたベースブランチ
-2. 拡張の「既定のベースブランチ」
-3. `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`
+2. 既存の PR のベース（`state` が `OPEN` の PR があれば、その `baseRefName`）
+3. 拡張の「既定のベースブランチ」
+4. `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`
 
 ```bash
 git fetch origin <base>
@@ -57,7 +61,6 @@ git fetch origin <base>
 - `git log origin/<base>..HEAD --merges --oneline`
 - `git diff origin/<base>...HEAD --stat`
 - `git diff origin/<base>...HEAD`
-- `gh pr view --json number,url,baseRefName,state`
 - `git config user.email`
 
 ## 4. 中止の条件を確かめる
@@ -66,14 +69,15 @@ git fetch origin <base>
 
 - 現在のブランチがベースと同じ、または detached HEAD
 - `origin/<base>..HEAD` のコミットが 0 件
-- 未コミットの変更がある（理由に「commit スキルなどで先にコミットしてください」と添えます）
+- 追跡中のファイルに未コミットの変更がある（理由に「commit スキルなどで先にコミットして
+  ください」と添えます）。未追跡のファイルだけなら中止せず、警告に挙げます
 - 既存の PR（`state` が `OPEN`）のベースが、決めたベースと異なる
 
 `state` が `CLOSED` や `MERGED` の PR は、既存の PR とみなしません。
 
 ## 5. ベースを確かめる
 
-ベースを呼び出し元が指定しなかった場合に、次のどちらかがあれば、ベースの指定漏れを
+ベースを拡張の既定かリポジトリの既定で決めた場合に、次のどちらかがあれば、ベースの指定漏れを
 疑います。
 
 - `origin/<base>..HEAD` にマージコミットがある
@@ -101,7 +105,10 @@ git for-each-ref --merged HEAD --format='%(refname:short)' refs/remotes/origin
 
 - ユーザーに選んでもらわないと決まらない項目（ラベルの候補が複数あるなど）は、推測で
   確定してはいけません。第一候補で下書きを書き、サマリの「要選択」に項目と候補を挙げます。
-- 既存の PR を更新するときは、インラインコメントを作りません。
+- 既存の PR を更新するときは、`gh pr view <n> --json title,body` で今の本文を読み、それを
+  土台にします。今の本文にある記述（確認内容を含みます）は、人が書いたものとして残します。
+  変更と矛盾する記述だけを直し、削った記述はサマリの「削除」に挙げます。インライン
+  コメントは作りません。
 - 拡張や `pr-rules.md` の決め方で 1 つに決まる項目（拡張がプレフィックスを優先すると
   定めた種別など）は、要選択にしません。
 - 確認内容に書けるものは、`pr-rules.md` の「本文の共通ルール」に挙げたものだけです。
@@ -126,7 +133,7 @@ git for-each-ref --merged HEAD --format='%(refname:short)' refs/remotes/origin
 理由: <中止のときだけ>
 ベース候補: <ベース要確認のときだけ。origin/<branch>（<n> コミット）を件数の少ない順に>
 規約: 拡張 <パス> | 共通
-ベースブランチ: <base>（指定 | 拡張の既定 | リポジトリの既定）
+ベースブランチ: <base>（指定 | 既存の PR | 拡張の既定 | リポジトリの既定）
 ブランチ: <branch>
 既存の PR: なし | #<n> <url>
 下書き PR: はい | いいえ
@@ -139,7 +146,9 @@ git for-each-ref --merged HEAD --format='%(refname:short)' refs/remotes/origin
 - <警告>
 要記入:
 - <本文に要記入として残した箇所>
+削除:
+- <既存の PR を更新するとき、今の本文から削った記述>
 ```
 
 「ベース要確認」と「中止」のときは、`種別` から下の項目を省きます。
-「要選択」「警告」「要記入」は、なければ「なし」と書きます。
+「要選択」「警告」「要記入」「削除」は、なければ「なし」と書きます。
