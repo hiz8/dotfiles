@@ -127,3 +127,5 @@ stow --target="$HOME" -D bash git vim
    例: `tmux/.tmux.conf`。
 2. 設定ファイルをそこへ移動する
 3. `./install.sh tmux` を実行する
+
+<!-- review API check -->
