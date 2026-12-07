@@ -109,6 +109,8 @@ git branch -d <feature-branch>
 
 ### 選択肢 2: push して PR を作成する
 
+create-pr スキルが使えるなら、この選択肢の push と PR の作成はすべてそのスキルで行います（<base-branch> をベースブランチとして渡します）。使えなければ、次の手順で行います。
+
 ```bash
 git push -u origin <feature-branch>
 # From a detached HEAD, name the new branch on the remote:

@@ -56,6 +56,9 @@ git -C "$UPSTREAM" rev-parse HEAD   # 22f0b463e7a5e579904dd6211a520321035526f7 �
   ファイル構成の検査対象から外している
 - systematic-debugging/SKILL.md: 原文の "see Phase 4.5"（実在しない見出し）は、実体である「フェーズ 4 の手順 5」に補正して訳した。
   同ファイル内の "step 5 below" も同じ表記「フェーズ 4 の手順 5」にそろえている
+- finishing-a-development-branch/SKILL.md: 選択肢 2（push して PR を作成）に、create-pr スキル
+  （dotfiles の `claude/.claude/skills/create-pr/`）が使えるならそれで行う、という 1 文を足した（2026-12-07）。
+  ファミリーに加えるまでは `superpowers:` を付けない条件付きの参照にしている
 
 ### 書式の扱い
 
