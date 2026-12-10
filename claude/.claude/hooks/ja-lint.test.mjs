@@ -62,6 +62,17 @@ test('extractFilePaths: -F の相対パスを cwd で解決する', () => {
   assert.deepEqual(extractFilePaths('git commit -F m.txt', '/work'), ['/work/m.txt']);
 });
 
+test('extractFilePaths: 先頭の cd を反映して相対パスを解決する', () => {
+  assert.deepEqual(
+    extractFilePaths('cd /repo && git commit -F msg.txt', '/work'),
+    ['/repo/msg.txt'],
+  );
+  assert.deepEqual(
+    extractFilePaths('cd sub && git commit -F msg.txt', '/work'),
+    ['/work/sub/msg.txt'],
+  );
+});
+
 test('extractFilePaths: --file= の形を取り出す', () => {
   assert.deepEqual(extractFilePaths('git commit --file=/tmp/m.txt', '/work'), ['/tmp/m.txt']);
 });

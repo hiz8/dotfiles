@@ -27,6 +27,9 @@ export function isTargetCommand(command) {
 const unquote = (s) => s.replace(/^(['"])(.*)\1$/, '$2');
 
 export function extractFilePaths(command, cwd) {
+  // 先頭の `cd <dir> &&` は、相対パスの基準を変える。
+  const cdMatch = command.match(/^\s*cd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&/);
+  if (cdMatch) cwd = path.resolve(cwd, unquote(cdMatch[1]).replace(/^~(?=\/|$)/, os.homedir()));
   const found = [];
   // -F <path>、--file <path>、--file=<path>、--body-file <path>、--body-file=<path>
   const optRe = /(?:^|\s)(?:-F|--file|--body-file)(?:=|\s+)("[^"]*"|'[^']*'|[^\s;&|<>]+)/g;
