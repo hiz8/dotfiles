@@ -1,0 +1,55 @@
+# Claude Code の hook（~/.claude/hooks/ja-lint.mjs）が使う日本語表記の辞書。
+# 文脈を見ずに一致するので、誤一致しないよう前後の文字を含めたパターンにする。
+# specs は textlint の起動時に検証される。
+version: 1
+
+rules:
+  # 箇条書きを指す「次」は「下記」と書く。「次のバージョン」「次に」には一致させない。
+  - expected: 下記を確認
+    pattern: 次を確認
+    specs:
+      - from: 次を確認しました。
+        to: 下記を確認しました。
+  - expected: 下記のとおり
+    pattern:
+      - 次のとおり
+      - 次の通り
+    specs:
+      - from: 次のとおりです。
+        to: 下記のとおりです。
+      - from: 次の通り変更します。
+        to: 下記のとおり変更します。
+  - expected: 下記の点
+    pattern: 次の点
+    specs:
+      - from: 次の点を確認しました。
+        to: 下記の点を確認しました。
+
+  # 初期値は「既定」ではなく「デフォルト」と書く。
+  - expected: デフォルト $1
+    pattern: /既定で ([A-Za-z0-9])/
+    specs:
+      - from: 設定値が既定で OFF になっていること
+        to: 設定値がデフォルト OFF になっていること
+  - expected: デフォルトで
+    pattern: /既定で(?! [A-Za-z0-9])/
+    specs:
+      - from: 既定で有効です。
+        to: デフォルトで有効です。
+  - expected: デフォルト値
+    pattern: 既定値
+    specs:
+      - from: 既定値を使います。
+        to: デフォルト値を使います。
+  - expected: デフォルトの
+    pattern: 既定の
+    specs:
+      - from: 既定のブランチ
+        to: デフォルトのブランチ
+
+  # 確認した場所は「ローカル」と書く。
+  - expected: ローカルにて
+    pattern: ローカルの画面で
+    specs:
+      - from: ローカルの画面で確認しました。
+        to: ローカルにて確認しました。

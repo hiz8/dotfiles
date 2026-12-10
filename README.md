@@ -29,6 +29,7 @@ cd /path/to/dotfiles
 | `git`      | `~/.gitconfig`, `~/.config/git/{ignore,fsmonitor}` |
 | `vim`      | `~/.vimrc`                                         |
 | `claude`   | `~/.claude/` 配下の Claude Code 設定               |
+| `textlint` | `~/.config/textlint/`                              |
 
 `claude` パッケージが追跡するのは編集可能な設定 (`CLAUDE.md`、`settings.json`、
 `commands/`、`hooks/`、`skills/`) のみであり、ランタイム状態や秘密情報（`history.jsonl`、
@@ -79,6 +80,26 @@ cd /path/to/dotfiles
 > stow --target="$HOME" --adopt claude
 > git diff   # 何も変わっていないことを確認する
 > ```
+
+### `textlint` パッケージ
+
+Claude Code の hook（`~/.claude/hooks/ja-lint.mjs`）が使う、日本語表記の辞書
+（`prh.yml`）と textlint 一式を置く。Claude が実行する `git commit`、`gh pr` / `gh issue` の
+create・edit・comment、`bee` に辞書と異なる表記があると、hook が実行を止め、違反の一覧を
+Claude に返す。Claude は表記を直して実行し直す。ユーザーの操作は要らない。
+
+辞書の誤一致と Claude が判断したときは、同じ内容を 10 分以内に出し直せば 1 回だけ通る。
+その場合、Claude はどの表記をなぜ誤一致と判断したかを返答で伝える。
+
+`node_modules` は管理の対象外なので、stow した後に依存をインストールする。
+
+```sh
+./install.sh textlint
+(cd ~/.config/textlint && npm ci)
+```
+
+インストールしていない環境では、hook は何もしない。表記を足すときは `prh.yml` に
+ルールと `specs` を追加する。辞書や設定を読み込めないときは、チェックせずにその旨を表示する。
 
 ### `$HOME` にある既存ファイル
 

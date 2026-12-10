@@ -64,6 +64,14 @@ value. Stow itself works from any location, but if the repo is cloned anywhere
 else, the marketplace is not found and `superpowers@hiz-dotfiles` does not
 load — update `extraKnownMarketplaces.hiz-dotfiles.source.path` to match.
 
+## The `textlint` package needs `npm ci`
+
+`textlint/.config/textlint/` holds the Japanese wording dictionary (`prh.yml`) and
+textlint, used by the `claude/.claude/hooks/ja-lint.mjs` PreToolUse hook. After
+stowing it, run `(cd ~/.config/textlint && npm ci)`; `node_modules/` is not
+tracked. The hook does nothing when textlint is not installed. Its tests run with
+`node --test claude/.claude/hooks/ja-lint.test.mjs` against the repo's dictionary.
+
 ## Conventions
 
 - Machine-local overrides go in `*.local` files (gitignored) — keep them out of
