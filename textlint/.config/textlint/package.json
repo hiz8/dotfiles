@@ -1,0 +1,10 @@
+{
+  "name": "ja-lint-textlint",
+  "private": true,
+  "type": "module",
+  "description": "Claude Code の hook から使う日本語表記の辞書（prh）と textlint",
+  "dependencies": {
+    "textlint": "^16.1.4",
+    "textlint-rule-prh": "^6.1.1"
+  }
+}

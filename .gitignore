@@ -5,3 +5,6 @@
 
 # Machine-local overrides (keep out of version control)
 *.local
+
+# npm dependencies (textlint package: install with npm ci)
+node_modules/
