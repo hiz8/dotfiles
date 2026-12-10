@@ -91,7 +91,7 @@ create・edit・comment、`bee` に辞書と異なる表記があると、実行
 
 ```sh
 ./install.sh textlint
-npm ci --prefix ~/.config/textlint
+(cd ~/.config/textlint && npm ci)
 ```
 
 インストールしていない環境では、hook は何もしない。表記を足すときは `prh.yml` に

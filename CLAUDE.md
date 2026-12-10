@@ -68,7 +68,7 @@ load — update `extraKnownMarketplaces.hiz-dotfiles.source.path` to match.
 
 `textlint/.config/textlint/` holds the Japanese wording dictionary (`prh.yml`) and
 textlint, used by the `claude/.claude/hooks/ja-lint.mjs` PreToolUse hook. After
-stowing it, run `npm ci --prefix ~/.config/textlint`; `node_modules/` is not
+stowing it, run `(cd ~/.config/textlint && npm ci)`; `node_modules/` is not
 tracked. The hook does nothing when textlint is not installed. Its tests run with
 `node --test claude/.claude/hooks/ja-lint.test.mjs` against the repo's dictionary.
 
