@@ -117,6 +117,7 @@ test('main: コマンドの違反で deny を返し、Claude 向けの指示を�
   assert.match(h.permissionDecisionReason, /直して実行し直/);
   assert.match(h.permissionDecisionReason, /同じコマンドを変えずに実行し直/);
   assert.match(h.permissionDecisionReason, /ユーザーへの返答/);
+  assert.match(h.permissionDecisionReason, /別のコマンドで/);
   assert.equal(h.additionalContext, undefined);
 });
 
