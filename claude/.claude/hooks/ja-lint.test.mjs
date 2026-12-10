@@ -152,3 +152,52 @@ test('main: インラインコードの中は対象にしない', async () => {
   const out = await main(hookInput(`gh pr create --title "辞書" --body-file ${body}`), CONFIG_DIR);
   assert.equal(out, '');
 });
+
+// --- 最終レビューの指摘への対応 ---
+
+test('isTargetCommand: 環境変数の前置き、グローバルオプション、then の後も対象にする', () => {
+  for (const cmd of [
+    'HUSKY=0 git commit -m "x"',
+    'GH_TOKEN=x gh pr create --title t',
+    'git --no-pager commit -m "x"',
+    'git -C "my repo" commit -m "x"',
+    'if true; then git commit -m "x"; fi',
+  ]) {
+    assert.equal(isTargetCommand(cmd), true, cmd);
+  }
+});
+
+test('isTargetCommand: 引用符やヒアドキュメントの中の文字列では対象にしない', () => {
+  for (const cmd of [
+    'echo "メモ; git commit 既定の"',
+    "cat > run.sh <<'EOF'\ncd sub; git commit -F m.txt\nEOF",
+  ]) {
+    assert.equal(isTargetCommand(cmd), false, cmd);
+  }
+});
+
+test('extractFilePaths: git -C と cd ...; を反映して相対パスを解決する', () => {
+  assert.deepEqual(extractFilePaths('git -C sub commit -F msg.txt', '/work'), ['/work/sub/msg.txt']);
+  assert.deepEqual(extractFilePaths('cd sub; git commit -F msg.txt', '/work'), ['/work/sub/msg.txt']);
+});
+
+test('main: 辞書の読み込みに失敗したら systemMessage で知らせる', async () => {
+  const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'ja-lint-broken-'));
+  fs.symlinkSync(path.join(CONFIG_DIR, 'node_modules'), path.join(broken, 'node_modules'));
+  fs.writeFileSync(path.join(broken, 'package.json'), '{}');
+  fs.copyFileSync(path.join(CONFIG_DIR, '.textlintrc.json'), path.join(broken, '.textlintrc.json'));
+  fs.writeFileSync(
+    path.join(broken, 'prh.yml'),
+    'version: 1\nrules:\n  - expected: 下記\n    pattern: 次\n    specs:\n      - from: 次\n        to: 違う\n',
+  );
+  const out = JSON.parse(await main(hookInput('git commit -m "次を確認しました"'), broken));
+  assert.match(out.systemMessage, /ja-lint/);
+  assert.equal(out.hookSpecificOutput, undefined);
+});
+
+test('buildOutput: 承認後に届く additionalContext は承認されたことを前提にする', async () => {
+  const out = JSON.parse(await main(hookInput('git commit -m "次を確認しました"'), CONFIG_DIR));
+  const h = out.hookSpecificOutput;
+  assert.match(h.additionalContext, /承認/);
+  assert.match(h.permissionDecisionReason, /却下/);
+});

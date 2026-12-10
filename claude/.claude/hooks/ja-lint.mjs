@@ -12,24 +12,37 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DEFAULT_CONFIG_DIR = path.join(os.homedir(), '.config/textlint');
 
-// コマンドの区切り（行頭、;、&、|、(）の直後に来るものだけを見る。
-const SEP = String.raw`(?:^|[;&|(\n]\s*)`;
+// コマンドの区切り（行頭、;、&、|、(、{、then、do、else）と、環境変数の前置きの後に来るものだけを見る。
+const SEP = String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\b)\s*(?:\w+=\S*\s+)*`;
+const GIT_GLOBAL_OPTS = String.raw`(?:\s+(?:-[cC]\s+\S+|--?[\w-]+(?:=\S+)?))*`;
 const TARGET_PATTERNS = [
-  new RegExp(String.raw`${SEP}git\s+(?:-[cC]\s+\S+\s+)*commit\b`),
+  new RegExp(String.raw`${SEP}git${GIT_GLOBAL_OPTS}\s+commit\b`),
   new RegExp(String.raw`${SEP}gh\s+(?:pr|issue)\s+(?:create|edit|comment)\b`),
   new RegExp(String.raw`${SEP}bee\s`),
 ];
 
+// 判定の前に、ヒアドキュメントの本文と引用符の中身を取り除く（中の文字列に一致させないため）。
+function stripForDetection(command) {
+  return command
+    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g, '')
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(/'[^']*'/g, "''");
+}
+
 export function isTargetCommand(command) {
-  return TARGET_PATTERNS.some((re) => re.test(command));
+  const stripped = stripForDetection(command);
+  return TARGET_PATTERNS.some((re) => re.test(stripped));
 }
 
 const unquote = (s) => s.replace(/^(['"])(.*)\1$/, '$2');
 
 export function extractFilePaths(command, cwd) {
-  // 先頭の `cd <dir> &&` は、相対パスの基準を変える。
-  const cdMatch = command.match(/^\s*cd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&/);
-  if (cdMatch) cwd = path.resolve(cwd, unquote(cdMatch[1]).replace(/^~(?=\/|$)/, os.homedir()));
+  // 先頭の `cd <dir> &&`（または `;`）と、`git -C <dir> commit` は、相対パスの基準を変える。
+  const expand = (p) => unquote(p).replace(/^~(?=\/|$)/, os.homedir());
+  const cdMatch = command.match(/^\s*cd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*(?:&&|;)/);
+  if (cdMatch) cwd = path.resolve(cwd, expand(cdMatch[1]));
+  const gitC = command.match(/\bgit\s+(?:[^\n;&|]*?\s)?-C\s+("[^"]*"|'[^']*'|[^\s;&|]+)[^\n;&|]*?\scommit\b/);
+  if (gitC) cwd = path.resolve(cwd, expand(gitC[1]));
   const found = [];
   // -F <path>、--file <path>、--file=<path>、--body-file <path>、--body-file=<path>
   const optRe = /(?:^|\s)(?:-F|--file|--body-file)(?:=|\s+)("[^"]*"|'[^']*'|[^\s;&|<>]+)/g;
@@ -39,7 +52,14 @@ export function extractFilePaths(command, cwd) {
   for (const m of command.matchAll(catRe)) found.push(unquote(m[1]));
   return [...new Set(found)]
     .filter((p) => p !== '-' && !p.startsWith('$('))
-    .map((p) => path.resolve(cwd, p.replace(/^~(?=\/)/, os.homedir())));
+    .map((p) => path.resolve(cwd, expand(p)));
+}
+
+class ConfigError extends Error {
+  constructor(cause) {
+    super(String(cause?.message ?? cause).split('\n')[0]);
+    this.name = 'ConfigError';
+  }
 }
 
 export function hasJapanese(text) {
@@ -54,19 +74,24 @@ export async function lintSources(sources, configDir) {
   } catch {
     return null;
   }
-  const descriptor = await textlint.loadTextlintrc({
-    configFilePath: path.join(configDir, '.textlintrc.json'),
-    node_modulesDir: path.join(configDir, 'node_modules'),
-  });
-  const linter = textlint.createLinter({ descriptor });
-  const violations = [];
-  for (const { label, text } of sources) {
-    const result = await linter.lintText(text, path.join(configDir, 'input.md'));
-    for (const msg of result.messages) {
-      violations.push({ label, line: msg.line, message: msg.message });
+  try {
+    const descriptor = await textlint.loadTextlintrc({
+      configFilePath: path.join(configDir, '.textlintrc.json'),
+      node_modulesDir: path.join(configDir, 'node_modules'),
+    });
+    const linter = textlint.createLinter({ descriptor });
+    const violations = [];
+    for (const { label, text } of sources) {
+      const result = await linter.lintText(text, path.join(configDir, 'input.md'));
+      for (const msg of result.messages) {
+        violations.push({ label, line: msg.line, message: msg.message });
+      }
     }
+    return violations;
+  } catch (err) {
+    // 辞書や設定の誤りは、黙って通さずに知らせる。
+    throw new ConfigError(err);
   }
-  return violations;
 }
 
 export function buildOutput(violations) {
@@ -77,11 +102,12 @@ export function buildOutput(violations) {
       hookEventName: 'PreToolUse',
       permissionDecision: 'ask',
       permissionDecisionReason:
-        '日本語の表記が辞書（~/.config/textlint/prh.yml）と異なります。' +
-        `辞書の誤一致なら承認、直す場合は却下してください。\n${list}`,
+        '日本語の表記が辞書（~/.config/textlint/prh.yml）と異なります。辞書の誤一致なら承認してください。' +
+        '直す場合は却下し、直す箇所を Claude に伝えてください（却下すると、Claude には下記の一覧が届きません）。' +
+        `\n${list}`,
       additionalContext:
-        '日本語の表記チェックで下記の違反が見つかりました。' +
-        `ユーザーが実行を却下した場合は、表記を直してから実行し直してください。\n${list}`,
+        'ユーザーは日本語の表記チェックの確認を承認して、このコマンドを実行しました。' +
+        `下記は辞書と異なる表記ですが、ユーザーが誤一致と判断したものなので、直す必要はありません。\n${list}`,
     },
   };
 }
@@ -106,7 +132,14 @@ export async function main(stdinText, configDir = DEFAULT_CONFIG_DIR) {
 
     const output = buildOutput(await lintSources(japanese, configDir));
     return output ? JSON.stringify(output) : '';
-  } catch {
+  } catch (err) {
+    if (err instanceof ConfigError) {
+      return JSON.stringify({
+        systemMessage:
+          `ja-lint: 表記の辞書か textlint の設定を読み込めなかったため、チェックしていません（${err.message}）。` +
+          '~/.config/textlint/prh.yml を確認してください。',
+      });
+    }
     return '';
   }
 }
