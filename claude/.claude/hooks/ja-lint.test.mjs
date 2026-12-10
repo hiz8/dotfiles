@@ -16,13 +16,17 @@ import {
 const HERE = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
 const CONFIG_DIR = path.resolve(HERE, '../../../textlint/.config/textlint');
 
-const hookInput = (command, cwd = os.tmpdir()) =>
+// 出し直しの記録がテスト間で混ざらないよう、既定ではセッションを毎回変える。
+const hookInput = (command, cwd = os.tmpdir(), sessionId = `test-${Math.random()}`) =>
   JSON.stringify({
+    session_id: sessionId,
     hook_event_name: 'PreToolUse',
     tool_name: 'Bash',
     tool_input: { command },
     cwd,
   });
+
+const STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ja-lint-state-'));
 
 const tmpFile = (name, content) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ja-lint-test-'));
@@ -104,21 +108,24 @@ test('hasJapanese: 日本語の有無を判定する', () => {
   assert.equal(hasJapanese('カナ'), true);
 });
 
-test('main: コマンドの違反で ask を返す', async () => {
+test('main: コマンドの違反で deny を返し、Claude 向けの指示を含める', async () => {
   const out = JSON.parse(await main(hookInput('git commit -m "次を確認しました"'), CONFIG_DIR));
   const h = out.hookSpecificOutput;
   assert.equal(h.hookEventName, 'PreToolUse');
-  assert.equal(h.permissionDecision, 'ask');
+  assert.equal(h.permissionDecision, 'deny');
   assert.match(h.permissionDecisionReason, /下記を確認/);
-  assert.match(h.additionalContext, /下記を確認/);
+  assert.match(h.permissionDecisionReason, /直して実行し直/);
+  assert.match(h.permissionDecisionReason, /同じコマンドを変えずに実行し直/);
+  assert.match(h.permissionDecisionReason, /ユーザーへの返答/);
+  assert.equal(h.additionalContext, undefined);
 });
 
-test('main: --body-file の違反で ask を返し、ファイルのパスを示す', async () => {
+test('main: --body-file の違反で deny を返し、ファイルのパスを示す', async () => {
   const body = tmpFile('body.md', '設定値が既定で OFF になっていること\n');
   const out = JSON.parse(
     await main(hookInput(`gh pr create --title "修正" --body-file ${body}`), CONFIG_DIR),
   );
-  assert.equal(out.hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
   assert.ok(out.hookSpecificOutput.permissionDecisionReason.includes(body));
 });
 
@@ -195,9 +202,44 @@ test('main: 辞書の読み込みに失敗したら systemMessage で知らせ�
   assert.equal(out.hookSpecificOutput, undefined);
 });
 
-test('buildOutput: 承認後に届く additionalContext は承認されたことを前提にする', async () => {
-  const out = JSON.parse(await main(hookInput('git commit -m "次を確認しました"'), CONFIG_DIR));
-  const h = out.hookSpecificOutput;
-  assert.match(h.additionalContext, /承認/);
-  assert.match(h.permissionDecisionReason, /却下/);
+const opts = (now) => ({ stateDir: STATE_DIR, now: () => now });
+
+test('main: 同じ内容を出し直したら 1 回だけ通す', async () => {
+  const input = hookInput('git commit -m "次を確認しました"', os.tmpdir(), 'retry-session');
+  const first = JSON.parse(await main(input, CONFIG_DIR, opts(1000)));
+  assert.equal(first.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(await main(input, CONFIG_DIR, opts(2000)), '');
+  const third = JSON.parse(await main(input, CONFIG_DIR, opts(3000)));
+  assert.equal(third.hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('main: 本文ファイルの中身が変われば出し直しとみなさない', async () => {
+  const body = tmpFile('body.md', '次を確認しました。\n');
+  const input = hookInput(`gh pr create --title "修正" --body-file ${body}`, os.tmpdir(), 'file-session');
+  await main(input, CONFIG_DIR, opts(1000));
+  fs.writeFileSync(body, '次を確認しました。追記します。\n');
+  const out = JSON.parse(await main(input, CONFIG_DIR, opts(2000)));
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('main: 別のセッションの出し直しは通さない', async () => {
+  await main(hookInput('git commit -m "既定の値"', os.tmpdir(), 'session-a'), CONFIG_DIR, opts(1000));
+  const out = JSON.parse(
+    await main(hookInput('git commit -m "既定の値"', os.tmpdir(), 'session-b'), CONFIG_DIR, opts(2000)),
+  );
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('main: 10 分を過ぎた出し直しは通さない', async () => {
+  const input = hookInput('git commit -m "次の点を直しました"', os.tmpdir(), 'expire-session');
+  await main(input, CONFIG_DIR, opts(1000));
+  const out = JSON.parse(await main(input, CONFIG_DIR, opts(1000 + 10 * 60 * 1000 + 1)));
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('main: 記録を書けなくてもチェックは続ける', async () => {
+  const notDir = tmpFile('not-a-dir', 'x');
+  const input = hookInput('git commit -m "次を確認しました"', os.tmpdir(), 'nowrite-session');
+  const out = JSON.parse(await main(input, CONFIG_DIR, { stateDir: notDir, now: () => 1000 }));
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
 });

@@ -85,7 +85,11 @@ cd /path/to/dotfiles
 
 Claude Code の hook（`~/.claude/hooks/ja-lint.mjs`）が使う、日本語表記の辞書
 （`prh.yml`）と textlint 一式を置く。Claude が実行する `git commit`、`gh pr` / `gh issue` の
-create・edit・comment、`bee` に辞書と異なる表記があると、実行前に確認が出る。
+create・edit・comment、`bee` に辞書と異なる表記があると、hook が実行を止め、違反の一覧を
+Claude に返す。Claude は表記を直して実行し直す。ユーザーの操作は要らない。
+
+辞書の誤一致と Claude が判断したときは、同じ内容を 10 分以内に出し直せば 1 回だけ通る。
+その場合、Claude はどの表記をなぜ誤一致と判断したかを返答で伝える。
 
 `node_modules` は管理の対象外なので、stow した後に依存をインストールする。
 
@@ -93,9 +97,6 @@ create・edit・comment、`bee` に辞書と異なる表記があると、実行
 ./install.sh textlint
 (cd ~/.config/textlint && npm ci)
 ```
-
-確認で承認するとそのまま実行される（辞書の誤一致のとき）。却下すると、Claude には違反の
-一覧が届かないので、直す箇所を Claude に伝える。
 
 インストールしていない環境では、hook は何もしない。表記を足すときは `prh.yml` に
 ルールと `specs` を追加する。辞書や設定を読み込めないときは、チェックせずにその旨を表示する。

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Claude Code の PreToolUse hook（matcher: Bash）。
 // Claude が実行するコミット、PR / Issue、Backlog（bee）のコマンドに含まれる日本語を、
-// ~/.config/textlint の prh 辞書でチェックし、違反があればユーザーに確認を出す。
+// ~/.config/textlint の prh 辞書でチェックし、違反があれば実行を止めて（deny）Claude に直させる。
+// 同じ内容を 10 分以内に出し直したら、辞書の誤一致とみなして 1 回だけ通す。
 // 書き換えはしない。textlint を読み込めないときや入力が壊れているときは何もしない。
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +13,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DEFAULT_CONFIG_DIR = path.join(os.homedir(), '.config/textlint');
+const DEFAULT_STATE_DIR = path.join(os.tmpdir(), 'ja-lint');
+const RETRY_WINDOW_MS = 10 * 60 * 1000;
 
 // コマンドの区切り（行頭、;、&、|、(、{、then、do、else）と、環境変数の前置きの後に来るものだけを見る。
 const SEP = String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\b)\s*(?:\w+=\S*\s+)*`;
@@ -100,19 +104,49 @@ export function buildOutput(violations) {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
-      permissionDecision: 'ask',
+      permissionDecision: 'deny',
       permissionDecisionReason:
-        '日本語の表記が辞書（~/.config/textlint/prh.yml）と異なります。辞書の誤一致なら承認してください。' +
-        '直す場合は却下し、直す箇所を Claude に伝えてください（却下すると、Claude には下記の一覧が届きません）。' +
-        `\n${list}`,
-      additionalContext:
-        'ユーザーは日本語の表記チェックの確認を承認して、このコマンドを実行しました。' +
-        `下記は辞書と異なる表記ですが、ユーザーが誤一致と判断したものなので、直す必要はありません。\n${list}`,
+        `日本語の表記が辞書（~/.config/textlint/prh.yml）と異なるため、実行を止めました。\n${list}\n` +
+        '表記を直して実行し直してください。' +
+        '辞書の誤一致と判断した場合は、同じコマンドを変えずに実行し直せば 1 回だけ通ります。' +
+        'その場合は、どの表記をなぜ誤一致と判断したかを、ユーザーへの返答で伝えてください。',
     },
   };
 }
 
-export async function main(stdinText, configDir = DEFAULT_CONFIG_DIR) {
+// --- 出し直しの記録（セッションごと、1 回だけ有効） ---
+
+const stateFile = (stateDir, sessionId) =>
+  path.join(stateDir, `${String(sessionId).replace(/[^\w.-]/g, '_')}.json`);
+
+function readState(file, now) {
+  try {
+    const entries = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Object.fromEntries(
+      Object.entries(entries).filter(([, t]) => typeof t === 'number' && now - t <= RETRY_WINDOW_MS),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function writeState(file, entries) {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(entries));
+  } catch {
+    // 記録できなくてもチェックは続ける（出し直しで通せなくなるだけ）
+  }
+}
+
+const hashSources = (sources) =>
+  crypto.createHash('sha256').update(JSON.stringify(sources)).digest('hex');
+
+export async function main(
+  stdinText,
+  configDir = DEFAULT_CONFIG_DIR,
+  { stateDir = DEFAULT_STATE_DIR, now = Date.now } = {},
+) {
   try {
     const input = JSON.parse(stdinText);
     const command = input?.tool_input?.command;
@@ -130,8 +164,21 @@ export async function main(stdinText, configDir = DEFAULT_CONFIG_DIR) {
     const japanese = sources.filter((s) => hasJapanese(s.text));
     if (japanese.length === 0) return '';
 
+    const file = stateFile(stateDir, input.session_id ?? 'unknown');
+    const hash = hashSources(sources);
+    const state = readState(file, now());
+    if (hash in state) {
+      // 止めた内容をそのまま出し直した: 誤一致とみなして 1 回だけ通す
+      delete state[hash];
+      writeState(file, state);
+      return '';
+    }
+
     const output = buildOutput(await lintSources(japanese, configDir));
-    return output ? JSON.stringify(output) : '';
+    if (!output) return '';
+    state[hash] = now();
+    writeState(file, state);
+    return JSON.stringify(output);
   } catch (err) {
     if (err instanceof ConfigError) {
       return JSON.stringify({
