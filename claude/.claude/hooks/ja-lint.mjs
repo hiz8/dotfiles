@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// Claude Code の PreToolUse hook（matcher: Bash）。
+// Claude が実行するコミット、PR / Issue、Backlog（bee）のコマンドに含まれる日本語を、
+// ~/.config/textlint の prh 辞書でチェックし、違反があればユーザーに確認を出す。
+// 書き換えはしない。textlint を読み込めないときや入力が壊れているときは何もしない。
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const DEFAULT_CONFIG_DIR = path.join(os.homedir(), '.config/textlint');
+
+// コマンドの区切り（行頭、;、&、|、(）の直後に来るものだけを見る。
+const SEP = String.raw`(?:^|[;&|(\n]\s*)`;
+const TARGET_PATTERNS = [
+  new RegExp(String.raw`${SEP}git\s+(?:-[cC]\s+\S+\s+)*commit\b`),
+  new RegExp(String.raw`${SEP}gh\s+(?:pr|issue)\s+(?:create|edit|comment)\b`),
+  new RegExp(String.raw`${SEP}bee\s`),
+];
+
+export function isTargetCommand(command) {
+  return TARGET_PATTERNS.some((re) => re.test(command));
+}
+
+const unquote = (s) => s.replace(/^(['"])(.*)\1$/, '$2');
+
+export function extractFilePaths(command, cwd) {
+  const found = [];
+  // -F <path>、--file <path>、--file=<path>、--body-file <path>、--body-file=<path>
+  const optRe = /(?:^|\s)(?:-F|--file|--body-file)(?:=|\s+)("[^"]*"|'[^']*'|[^\s;&|<>]+)/g;
+  for (const m of command.matchAll(optRe)) found.push(unquote(m[1]));
+  // $(cat <path>)
+  const catRe = /\$\(\s*cat\s+("[^"]*"|'[^']*'|[^\s)]+)\s*\)/g;
+  for (const m of command.matchAll(catRe)) found.push(unquote(m[1]));
+  return [...new Set(found)]
+    .filter((p) => p !== '-' && !p.startsWith('$('))
+    .map((p) => path.resolve(cwd, p.replace(/^~(?=\/)/, os.homedir())));
+}
+
+export function hasJapanese(text) {
+  return /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(text);
+}
+
+export async function lintSources(sources, configDir) {
+  let textlint;
+  try {
+    const require = createRequire(path.join(configDir, 'package.json'));
+    textlint = await import(pathToFileURL(require.resolve('textlint')).href);
+  } catch {
+    return null;
+  }
+  const descriptor = await textlint.loadTextlintrc({
+    configFilePath: path.join(configDir, '.textlintrc.json'),
+    node_modulesDir: path.join(configDir, 'node_modules'),
+  });
+  const linter = textlint.createLinter({ descriptor });
+  const violations = [];
+  for (const { label, text } of sources) {
+    const result = await linter.lintText(text, path.join(configDir, 'input.md'));
+    for (const msg of result.messages) {
+      violations.push({ label, line: msg.line, message: msg.message });
+    }
+  }
+  return violations;
+}
+
+export function buildOutput(violations) {
+  if (!violations || violations.length === 0) return null;
+  const list = violations.map((v) => `- ${v.label} ${v.line} 行目: ${v.message}`).join('\n');
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'ask',
+      permissionDecisionReason:
+        '日本語の表記が辞書（~/.config/textlint/prh.yml）と異なります。' +
+        `辞書の誤一致なら承認、直す場合は却下してください。\n${list}`,
+      additionalContext:
+        '日本語の表記チェックで下記の違反が見つかりました。' +
+        `ユーザーが実行を却下した場合は、表記を直してから実行し直してください。\n${list}`,
+    },
+  };
+}
+
+export async function main(stdinText, configDir = DEFAULT_CONFIG_DIR) {
+  try {
+    const input = JSON.parse(stdinText);
+    const command = input?.tool_input?.command;
+    if (typeof command !== 'string' || !isTargetCommand(command)) return '';
+    const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
+
+    const sources = [{ label: 'コマンド', text: command }];
+    for (const file of extractFilePaths(command, cwd)) {
+      try {
+        sources.push({ label: file, text: fs.readFileSync(file, 'utf8') });
+      } catch {
+        // 読めないファイルは飛ばす
+      }
+    }
+    const japanese = sources.filter((s) => hasJapanese(s.text));
+    if (japanese.length === 0) return '';
+
+    const output = buildOutput(await lintSources(japanese, configDir));
+    return output ? JSON.stringify(output) : '';
+  } catch {
+    return '';
+  }
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+  let stdin = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => (stdin += chunk));
+  process.stdin.on('end', async () => {
+    const out = await main(stdin);
+    if (out) process.stdout.write(out);
+    process.exit(0);
+  });
+}
