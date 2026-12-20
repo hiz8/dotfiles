@@ -64,6 +64,15 @@ value. Stow itself works from any location, but if the repo is cloned anywhere
 else, the marketplace is not found and `superpowers@hiz-dotfiles` does not
 load — update `extraKnownMarketplaces.hiz-dotfiles.source.path` to match.
 
+## The `nvim` package
+
+`nvim/.config/nvim/` is a Neovim config (lazy.nvim + mason.nvim) that was
+verified as a set, so `~/.config/nvim` is a single symlink into the repo.
+`lazy-lock.json` is tracked on purpose: `:Lazy update` rewrites it, and that
+diff should be committed. Plugins and language servers themselves live in
+`~/.local/share/nvim` and are not tracked. Host-specific values such as
+`~/.config/herdr-nvim/config.toml` stay out of the repo.
+
 ## Conventions
 
 - Machine-local overrides go in `*.local` files (gitignored) — keep them out of

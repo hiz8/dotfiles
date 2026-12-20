@@ -29,6 +29,7 @@ cd /path/to/dotfiles
 | `git`      | `~/.gitconfig`, `~/.config/git/{ignore,fsmonitor}` |
 | `vim`      | `~/.vimrc`                                         |
 | `claude`   | `~/.claude/` 配下の Claude Code 設定               |
+| `nvim`     | `~/.config/nvim/` 配下の Neovim 設定               |
 
 `claude` パッケージが追跡するのは編集可能な設定 (`CLAUDE.md`、`settings.json`、
 `commands/`、`hooks/`、`skills/`) のみであり、ランタイム状態や秘密情報（`history.jsonl`、
@@ -79,6 +80,23 @@ cd /path/to/dotfiles
 > stow --target="$HOME" --adopt claude
 > git diff   # 何も変わっていないことを確認する
 > ```
+
+### `nvim` パッケージ
+
+フロントエンド開発向けの Neovim の設定。プラグインは lazy.nvim で、言語サーバーは
+mason.nvim で管理する。次のものを前提とする。
+
+- nvim 0.12 以降
+- tree-sitter CLI 0.26.1 以降と C コンパイラー（`build-essential`）
+- ripgrep、fzf
+- node と npm
+
+`nvim/.config/nvim/lazy-lock.json` は、プラグインの版を記録するファイルである。
+`:Lazy update` で書き換わるので、更新したらコミットする。記録された版に戻すには
+`:Lazy restore` を実行する。
+
+プラグインや言語サーバーの本体は `~/.local/share/nvim` に入り、このリポジトリでは
+管理しない。
 
 ### `$HOME` にある既存ファイル
 
