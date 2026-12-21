@@ -42,7 +42,22 @@ return {
       -- .oxlintrc.json などがあるプロジェクトでだけ動かす。
       -- nvim-lspconfig の既定だけでは、設定ファイルがないプロジェクトでも起動しようとして
       -- エラーが出るため、プロジェクトの起点が見つからないときは起動しないようにする。
-      vim.lsp.config("oxlint", { workspace_required = true })
+      -- モノレポでは oxlint がリポジトリの最上位の node_modules に入り、設定ファイルのある
+      -- パッケージの node_modules にはないことがあるので、親のディレクトリも順に探す。
+      vim.lsp.config("oxlint", {
+        workspace_required = true,
+        cmd = function(dispatchers, config)
+          local dirs = { config.root_dir }
+          vim.list_extend(dirs, vim.iter(vim.fs.parents(config.root_dir)):totable())
+          for _, dir in ipairs(dirs) do
+            local bin = vim.fs.joinpath(dir, "node_modules/.bin/oxlint")
+            if vim.fn.executable(bin) == 1 then
+              return vim.lsp.rpc.start({ bin, "--lsp" }, dispatchers)
+            end
+          end
+          return vim.lsp.rpc.start({ "oxlint", "--lsp" }, dispatchers)
+        end,
+      })
       vim.lsp.enable("oxlint")
     end,
   },
