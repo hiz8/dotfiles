@@ -1,10 +1,12 @@
--- 全文検索とエラー一覧（fzf-lua）
--- ファイル名での検索は、herdr-nvim の alt-o を使うので用意しない。
+-- ファイル名での検索、全文検索、エラー一覧（fzf-lua）
+-- herdr-nvim の alt-o は、エージェントの出力に出てきたファイルを開く機能で、
+-- ファイル名での検索ではないので、ここで用意する。
 return {
   {
     "ibhagwan/fzf-lua",
     cmd = "FzfLua",
     keys = {
+      { "<leader>sf", "<cmd>FzfLua files<cr>", desc = "ファイル名で検索して開く" },
       { "<leader>sg", "<cmd>FzfLua live_grep<cr>", desc = "リポジトリ内を文字列で検索" },
       { "<leader>sw", "<cmd>FzfLua grep_cword<cr>", desc = "カーソル下の単語で検索" },
       { "<leader>sw", "<cmd>FzfLua grep_visual<cr>", mode = "x", desc = "選択した文字列で検索" },
